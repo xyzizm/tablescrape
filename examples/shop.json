@@ -1,0 +1,28 @@
+{
+  "start_url": "https://example-shop.test/catalog",
+  "row_selector": ".product-card",
+
+  "fields": {
+    "name":     { "selector": "h3.title" },
+    "price":    { "selector": ".price", "transform": "number" },
+    "in_stock": { "selector": ".stock", "transform": "int", "default": 0 },
+    "link":     { "selector": "a", "attribute": "href", "absolute": true },
+    "image":    { "selector": "img", "attribute": "src", "absolute": true }
+  },
+
+  "next_page_selector": "a.pagination-next",
+  "max_pages": 20,
+  "dedupe_on": ["link"],
+
+  "fetch": {
+    "delay": 1.5,
+    "respect_robots": true,
+    "max_retries": 3
+  },
+
+  "output": {
+    "type": "xlsx",
+    "path": "catalog.xlsx",
+    "sheet_name": "Каталог"
+  }
+}
