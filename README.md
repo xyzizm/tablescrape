@@ -9,7 +9,7 @@ Handles pagination, messy price formats, duplicate rows, and the polite-crawling
 ## Quick start
 
 ```bash
-pip install requests beautifulsoup4 openpyxl
+pip install -r requirements.txt
 python3 run.py examples/shop.json
 ```
 
