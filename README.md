@@ -1,5 +1,7 @@
 # TableScrape
 
+[![CI](https://github.com/xyzizm/tablescrape/actions/workflows/ci.yml/badge.svg)](https://github.com/xyzizm/tablescrape/actions/workflows/ci.yml) [![License](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE) [![Python](https://img.shields.io/badge/python-3.10%2B-blue.svg)](https://www.python.org/downloads/)
+
 Point it at a website with a JSON config, get a spreadsheet. No Python written per site.
 
 Handles pagination, messy price formats, duplicate rows, and the polite-crawling rules that keep you from getting blocked.
