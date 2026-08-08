@@ -13,7 +13,7 @@ import os
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Sequence
 
-from .extractor import TRANSFORMS, extract_rows, find_next_page
+from .extractor import TRANSFORMS, extract_rows, find_next_page, resolve_parser
 from .fetcher import DEFAULT_USER_AGENT, Fetcher
 from .writers import build_writer
 
@@ -29,7 +29,7 @@ class ScrapeJob:
     fields: Dict[str, dict]
     next_page_selector: str = ""
     max_pages: int = MAX_PAGES_DEFAULT
-    parser: str = "html.parser"
+    parser: str = ""  # empty means "resolve the best available at build time"
     output: dict = field(default_factory=lambda: {"type": "csv", "path": "out.csv"})
     dedupe_on: Optional[List[str]] = None
 
@@ -169,13 +169,19 @@ def build_job(config: dict) -> ScrapeJob:
     except ValueError as exc:
         raise SystemExit(f"output: {exc}") from None
 
+    # Resolve here so an unavailable parser fails before anything is fetched.
+    try:
+        parser = resolve_parser(config.get("parser", ""))
+    except ValueError as exc:
+        raise SystemExit(f"parser: {exc}") from None
+
     return ScrapeJob(
         start_url=config["start_url"],
         row_selector=config["row_selector"],
         fields=config["fields"],
         next_page_selector=config.get("next_page_selector", ""),
         max_pages=int(config.get("max_pages", MAX_PAGES_DEFAULT)),
-        parser=config.get("parser", "html.parser"),
+        parser=parser,
         output=output,
         dedupe_on=config.get("dedupe_on"),
     )

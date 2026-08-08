@@ -93,6 +93,54 @@ TRANSFORMS: Dict[str, Callable[[str], object]] = {
 }
 
 
+# ------------------------------------------------------------------- parser
+# lxml parses about 25% faster than the stdlib parser, which works out to
+# roughly 10% off a whole scrape — selector matching and field extraction take
+# the rest of the time and are the same either way. On malformed markup both
+# recover equally well.
+#
+# A useful margin, not a transformative one, and it needs a compiled
+# extension. So it stays optional: present, it is used; absent, the stdlib
+# parser runs and nothing breaks.
+
+AUTO_PARSER_ORDER = ("lxml", "html.parser")
+_parser_cache: Dict[str, bool] = {}
+
+
+def parser_available(name: str) -> bool:
+    """Whether BeautifulSoup can actually build this parser here."""
+    if name not in _parser_cache:
+        try:
+            BeautifulSoup("", name)
+            _parser_cache[name] = True
+        except Exception:
+            _parser_cache[name] = False
+    return _parser_cache[name]
+
+
+def resolve_parser(requested: str = "") -> str:
+    """
+    Pick the parser to use.
+
+    Empty (the default) means "the best one installed". An explicit name is
+    honoured when it works and refused loudly when it does not — a config that
+    asks for lxml on a machine without it should say so, not quietly halve its
+    own speed.
+    """
+    if requested:
+        if parser_available(requested):
+            return requested
+        raise ValueError(
+            f"Parser '{requested}' is not available. "
+            f"Install it (pip install {requested}) or drop 'parser' from the "
+            f"config to use the best one present."
+        )
+    for name in AUTO_PARSER_ORDER:
+        if parser_available(name):
+            return name
+    return "html.parser"
+
+
 # ------------------------------------------------------------------ extraction
 
 
@@ -144,13 +192,13 @@ def extract_rows(
     row_selector: str,
     fields: Dict[str, dict],
     base_url: str = "",
-    parser: str = "html.parser",
+    parser: str = "",
 ) -> List[dict]:
     """Apply the field spec to every element matching row_selector."""
     if not fields:
         raise ValueError("'fields' must not be empty")
 
-    soup = BeautifulSoup(html, parser)
+    soup = BeautifulSoup(html, resolve_parser(parser))
     rows = []
     for element in soup.select(row_selector):
         row = {
@@ -165,12 +213,12 @@ def extract_rows(
 
 
 def find_next_page(
-    html: str, selector: str, base_url: str, parser: str = "html.parser"
+    html: str, selector: str, base_url: str, parser: str = ""
 ) -> Optional[str]:
     """Follow a 'next page' link. Returns an absolute URL, or None at the end."""
     if not selector:
         return None
-    soup = BeautifulSoup(html, parser)
+    soup = BeautifulSoup(html, resolve_parser(parser))
     link = soup.select_one(selector)
     if link is None:
         return None

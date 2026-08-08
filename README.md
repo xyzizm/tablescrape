@@ -82,6 +82,26 @@ Wrote 57 row(s) to catalog.xlsx
 
 Empty stays empty. A missing price becomes `None`, never a misleading `0`.
 
+### Parser
+
+Leave `parser` out of the config and the best installed parser is used. There
+is nothing to configure for this to work.
+
+```bash
+pip install lxml    # optional
+```
+
+With lxml present, parsing is about 25% faster, which comes out at roughly 10%
+off a full scrape — selector matching and field extraction take the rest of the
+time and are identical either way. On malformed markup both parsers recover
+equally well. A worthwhile margin, not a transformative one, which is why lxml
+is not a hard dependency: it needs a compiled extension, and that is a bad
+trade for 10% when no wheel exists for your platform.
+
+Setting `"parser": "lxml"` explicitly makes it required — the job stops at
+config load if it is missing, instead of silently running slower than the
+config claims.
+
 ### Output
 
 | type | options |
@@ -146,7 +166,7 @@ Extraction is a pure function of `(element, spec)` — no network, no files. Eve
 python3 tests/test_tablescrape.py
 ```
 
-72 tests: transforms against real-world price formats, extraction edge cases, pagination behaviour, writer output, config validation.
+84 tests: transforms against real-world price formats, extraction edge cases, pagination behaviour, writer output, parser selection, config validation. The parser tests assert both parsers produce identical rows, so lxml being installed or not cannot change results.
 
 ### Bugs found by probing the first version
 

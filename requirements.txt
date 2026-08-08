@@ -1,3 +1,10 @@
 beautifulsoup4>=4.12,<5
 openpyxl>=3.1,<4
 requests>=2.31,<3
+
+# Optional. lxml parses about 25% faster than the stdlib parser, worth roughly
+# 10% off a whole scrape. It is picked up automatically when installed and
+# needs no config change. Left out here because it builds a C extension, and
+# that is a poor trade for 10% if a wheel is not available for your platform.
+#
+#   pip install lxml

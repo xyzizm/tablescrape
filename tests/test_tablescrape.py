@@ -18,9 +18,12 @@ from tablescrape.extractor import (
     _t_int,
     _t_number,
     _t_text,
+    AUTO_PARSER_ORDER,
     extract_field,
     extract_rows,
     find_next_page,
+    parser_available,
+    resolve_parser,
 )
 from tablescrape.writers import CsvWriter, JsonWriter, XlsxWriter, build_writer
 
@@ -466,6 +469,82 @@ def test_build_job_defaults():
 
 # ---------------------------------------------------------------- run
 
+# ---------------------------------------------------------------- parser
+
+def test_resolve_parser_auto_picks_an_installed_one():
+    chosen = resolve_parser()
+    check("parser: auto returns something usable", parser_available(chosen), chosen)
+    check("parser: auto prefers the front of the order",
+          chosen == next(p for p in AUTO_PARSER_ORDER if parser_available(p)),
+          chosen)
+
+
+def test_resolve_parser_honours_an_explicit_choice():
+    check("parser: explicit html.parser is kept",
+          resolve_parser("html.parser") == "html.parser")
+
+
+def test_resolve_parser_rejects_a_missing_parser():
+    try:
+        resolve_parser("definitely-not-a-parser")
+        check("parser: unavailable parser is rejected", False, "no ValueError")
+    except ValueError as exc:
+        check("parser: unavailable parser is rejected", True)
+        check("parser: the error says how to fix it",
+              "pip install" in str(exc), str(exc))
+
+
+def test_html_parser_is_always_available():
+    # The fallback must never itself be missing — it ships with Python.
+    check("parser: stdlib fallback is always present",
+          parser_available("html.parser"))
+
+
+def test_both_parsers_extract_the_same_rows():
+    html = """
+    <div class="p"><h3>  Товар   1 </h3><span class="price">1 234,50 ₽</span>
+      <a href="/p/1">x</a></div>
+    <div class="p"><h3>Товар 2</h3><span class="price">$2,000.10</span>
+      <a href="/p/2">y</a></div>
+    """
+    fields = {
+        "name": {"selector": "h3"},
+        "price": {"selector": ".price", "transform": "number"},
+        "link": {"selector": "a", "attribute": "href", "absolute": True},
+    }
+    results = {
+        parser: extract_rows(html, ".p", fields, "https://x.test", parser)
+        for parser in AUTO_PARSER_ORDER if parser_available(parser)
+    }
+    reference = results["html.parser"]
+
+    check("parser: stdlib parser extracts both rows", len(reference) == 2, reference)
+    check("parser: prices parsed regardless of format",
+          [row["price"] for row in reference] == [1234.5, 2000.10], reference)
+    for parser, rows in results.items():
+        check(f"parser: {parser} agrees with the stdlib parser",
+              rows == reference, rows)
+
+
+def test_build_job_resolves_the_parser():
+    config = {
+        "start_url": "https://x.test",
+        "row_selector": ".p",
+        "fields": {"name": {"selector": "h3"}},
+        "output": {"type": "csv", "path": "out.csv"},
+    }
+    job = build_job(config)
+    check("parser: build_job fills in a concrete parser",
+          job.parser and parser_available(job.parser), job.parser)
+
+    try:
+        build_job({**config, "parser": "definitely-not-a-parser"})
+        check("parser: build_job rejects a bad parser before fetching", False)
+    except SystemExit as exc:
+        check("parser: build_job rejects a bad parser before fetching",
+              "parser" in str(exc), str(exc))
+
+
 if __name__ == "__main__":
     for fn in [
         test_text_transform,
@@ -499,6 +578,12 @@ if __name__ == "__main__":
         test_config_rejects_non_object_field_spec,
         test_xlsx_truncates_over_long_cell,
         test_build_job_defaults,
+        test_resolve_parser_auto_picks_an_installed_one,
+        test_resolve_parser_honours_an_explicit_choice,
+        test_resolve_parser_rejects_a_missing_parser,
+        test_html_parser_is_always_available,
+        test_both_parsers_extract_the_same_rows,
+        test_build_job_resolves_the_parser,
     ]:
         fn()
 
