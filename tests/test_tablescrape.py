@@ -4,6 +4,7 @@ Tests for TableScrape.
     python3 tests/test_tablescrape.py
 """
 
+import csv
 import os
 import sys
 import tempfile
@@ -341,6 +342,16 @@ def test_csv_writer():
               open(path, "rb").read(3) == b"\xef\xbb\xbf")
 
 
+def test_csv_writer_neutralizes_formulas():
+    with tempfile.TemporaryDirectory() as tmp:
+        path = os.path.join(tmp, "out.csv")
+        CsvWriter().write([{"value": "  =HYPERLINK(\"https://bad.test\")"}], path)
+        with open(path, newline="", encoding="utf-8-sig") as fh:
+            rows = list(csv.DictReader(fh))
+        check("csv: formula-like text is prefixed",
+              rows[0]["value"].startswith("'  =HYPERLINK"), rows)
+
+
 def test_json_writer():
     with tempfile.TemporaryDirectory() as tmp:
         path = os.path.join(tmp, "out.json")
@@ -365,6 +376,17 @@ def test_xlsx_writer():
               == ["name", "price", "link"], [c.value for c in sheet[1]])
         check("xlsx: data row", sheet.cell(row=2, column=1).value == "Ноутбук")
         check("xlsx: header frozen", sheet.freeze_panes == "A2")
+
+
+def test_xlsx_writer_neutralizes_formulas():
+    with tempfile.TemporaryDirectory() as tmp:
+        path = os.path.join(tmp, "out.xlsx")
+        XlsxWriter().write([{"value": "=1+1"}], path)
+        from openpyxl import load_workbook
+        cell = load_workbook(path, data_only=False).active.cell(row=2, column=1)
+        check("xlsx: formula-like text is stored as text",
+              cell.value == "'=1+1" and cell.data_type == "s",
+              (cell.value, cell.data_type))
 
 
 def test_writer_column_union():
@@ -568,8 +590,10 @@ if __name__ == "__main__":
         test_pagination_stops_on_empty_page,
         test_single_page_when_no_next_selector,
         test_csv_writer,
+        test_csv_writer_neutralizes_formulas,
         test_json_writer,
         test_xlsx_writer,
+        test_xlsx_writer_neutralizes_formulas,
         test_writer_column_union,
         test_writer_factory,
         test_build_job_validation,
