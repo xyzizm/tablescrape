@@ -11,6 +11,19 @@ import json
 from typing import Dict, List, Protocol, Sequence
 
 
+_FORMULA_PREFIXES = ("=", "+", "-", "@")
+
+
+def _spreadsheet_safe(value):
+    """Keep untrusted text from becoming a formula in Excel-like clients."""
+    if not isinstance(value, str):
+        return value
+    stripped = value.lstrip()
+    if value.startswith(("\t", "\r", "\n")) or stripped.startswith(_FORMULA_PREFIXES):
+        return "'" + value
+    return value
+
+
 class Writer(Protocol):
     name: str
     extension: str
@@ -48,9 +61,12 @@ class CsvWriter:
             writer = csv.DictWriter(
                 fh, fieldnames=columns, delimiter=self.delimiter
             )
-            writer.writeheader()
+            writer.writerow({column: _spreadsheet_safe(column) for column in columns})
             for row in rows:
-                writer.writerow({c: row.get(c, "") for c in columns})
+                writer.writerow({
+                    column: _spreadsheet_safe(row.get(column, ""))
+                    for column in columns
+                })
         return len(rows)
 
 
@@ -80,7 +96,8 @@ class XlsxWriter:
         self.freeze_header = freeze_header
 
     def _cell(self, value):
-        """Truncate over-long text so the workbook stays openable."""
+        """Neutralize formulas and truncate text so the workbook stays safe."""
+        value = _spreadsheet_safe(value)
         if isinstance(value, str) and len(value) > self.MAX_CELL_LENGTH:
             return value[: self.MAX_CELL_LENGTH - 1] + "…"
         return value
@@ -99,7 +116,7 @@ class XlsxWriter:
         sheet = workbook.active
         sheet.title = self.sheet_name
 
-        sheet.append(columns)
+        sheet.append([self._cell(column) for column in columns])
         for cell in sheet[1]:
             cell.font = Font(bold=True)
 
